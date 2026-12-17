@@ -1,0 +1,11 @@
+# 네이버인의 서재
+
+네이버 커넥트 라운지에 전시된 책과 추천사를 옮겨 적은 페이지입니다.
+
+https://benelog.github.io/connect-lounge/
+
+- `data.mjs`: 책, 추천인, 추천사
+- `build.mjs`: `data.mjs`로 `index.html`을 만드는 스크립트 (`node build.mjs`)
+- `covers/`: 교보문고에서 가져온 표지 이미지
+
+네이버나 교보문고가 운영하는 페이지가 아닙니다.
