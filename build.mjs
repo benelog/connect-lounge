@@ -123,7 +123,7 @@ writeFileSync(new URL('index.html', import.meta.url), `<!DOCTYPE html>
 <body>
 <div class="bar">
   <a class="home" href="#top" aria-label="맨 위 책장으로"><span>네이버인의 </span>서재</a>
-  <nav class="names" aria-label="추천한 사람"><ul>${[...people, written].map((p) => `<li><a href="#${p.name}">${p.name}</a></li>`).join('')}</ul></nav>
+  <nav class="names" aria-label="추천한 사람"><button class="now" type="button" aria-expanded="false" aria-controls="names" hidden><span class="sr">이름 목록, </span><span class="label">추천한 사람</span></button><ul id="names">${[...people, written].map((p) => `<li><a href="#${p.name}">${p.name}</a></li>`).join('')}</ul></nav>
   <button class="find" type="button" aria-haspopup="dialog" aria-keyshortcuts="/" hidden>책 찾기</button>
 </div>
 <header class="hero" id="top">
@@ -170,6 +170,7 @@ writeFileSync(new URL('index.html', import.meta.url), `<!DOCTYPE html>
 // 지금 보고 있는 선반의 주인을 이름표에 표시한다
 const links = new Map([...document.querySelectorAll('.names a')].map((a) => [a.textContent, a]));
 const strip = document.querySelector('.names ul');
+const now = document.querySelector('.now');
 const io = new IntersectionObserver((entries) => {
   for (const e of entries) {
     const a = links.get(e.target.dataset.name);
@@ -178,8 +179,23 @@ const io = new IntersectionObserver((entries) => {
     a.setAttribute('aria-current', 'true');
     strip.scrollLeft = a.offsetLeft - strip.clientWidth / 2 + a.offsetWidth / 2;
   }
+  now.querySelector('.label').textContent = strip.querySelector('[aria-current]')?.textContent ?? '추천한 사람';
 }, { rootMargin: '-20% 0px -80% 0px' });
 document.querySelectorAll('.shelf').forEach((s) => io.observe(s));
+
+// 이름이 한 줄에 다 들어가지 않는 폭에서는 버튼을 눌러 모두 펼친다
+const names = document.querySelector('.names');
+const unfold = (on) => { names.classList.toggle('open', on); now.setAttribute('aria-expanded', on); };
+names.classList.add('folds');
+now.hidden = false;
+now.addEventListener('click', () => unfold(!names.classList.contains('open')));
+document.addEventListener('click', (e) => { if (!now.contains(e.target) && (!strip.contains(e.target) || e.target.closest('a'))) unfold(false); });
+names.addEventListener('focusout', (e) => { if (e.relatedTarget && !names.contains(e.relatedTarget)) unfold(false); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !names.classList.contains('open')) return;
+  unfold(false);
+  now.focus();
+});
 
 // 책 찾기. 초성만 적어도 찾는다 (ㅅㅍㅇㅅ → 사피엔스)
 const finder = document.querySelector('.finder');
@@ -204,7 +220,7 @@ const search = () => {
   count.textContent = !q ? 'ㅅㅍㅇㅅ처럼 초성만 적어도 찾습니다.' : n ? n + '건 찾음' : '맞는 책이 없습니다. 제목이나 이름의 일부만 적어 보세요.';
   finder.scrollTop = 0;
 };
-const open = () => { input.value = ''; finder.showModal(); search(); input.focus(); };
+const open = () => { unfold(false); input.value = ''; finder.showModal(); search(); input.focus(); };
 opener.hidden = false;
 opener.addEventListener('click', open);
 input.addEventListener('input', search);
