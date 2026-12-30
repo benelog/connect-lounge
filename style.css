@@ -228,6 +228,7 @@ footer p { max-width: 46em; }
   .wide .paper { min-height: 300px; }
 }
 @media (max-width: 560px) {
+  .home span { display: none; }
   .folds .now { margin-inline: auto; min-width: 0; padding: 0 4px; gap: 7px; }
   .bar { gap: 4px; }
   .kinds { gap: 4px; }
@@ -260,9 +261,6 @@ footer p { max-width: 46em; }
   .mark.small { font-size: 12px; }
   .toc { flex-direction: column; align-items: flex-start; }
   .tag { padding: 10px 16px 11px; }
-}
-@media (max-width: 379px) {
-  .home span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .plate::after { background-attachment: scroll; }

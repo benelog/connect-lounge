@@ -151,9 +151,7 @@ const corner = (id, label, href, items, kind = '') => `
   <h2 class="corner ${kind}" id="책장-${id}"><a class="mark" href="#${href}">${label}</a></h2>
   <ul class="case" aria-label="${label}">${items.join('')}
   </ul>`;
-const bookcase = `
-  <ul class="case" id="책장-리더" aria-label="추천한 사람별 책장">${execs.map((p, n) => group(p.bays, p.name, p.name, p.role, n < 5)).join('')}
-  </ul>`
+const bookcase = corner('리더', '네이버 리더 추천 도서', people[0].name, execs.map((p, n) => group(p.bays, p.name, p.name, p.role, n < 5)))
   + corner('웹툰작가', '네이버 웹툰작가의 서재', artists[0].name, toons.map((a) => group(a.bays, a.name, a.name, '웹툰작가')))
   + corner('신입사원', '네이버 신입사원 추천 도서', '신입사원', newbies.map((x) => group([x], x.id, x.name, '신입사원')))
   + corner('임직원', '네이버 임직원이 쓴 책', '임직원', authors.map((x) => group([x], x.id, byline(x), x.by[0][1].split(',')[0])), 'blue');
@@ -181,13 +179,13 @@ writeFileSync(new URL('index.html', import.meta.url), `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>네이버인의 서재, 커넥트 라운지에 전시된 책</title>
+<title>커넥트 라운지 전시 도서</title>
 <meta name="description" content="${desc}">
 <link rel="canonical" href="${site}">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ko_KR">
 <meta property="og:url" content="${site}">
-<meta property="og:title" content="네이버인의 서재">
+<meta property="og:title" content="커넥트 라운지 전시 도서">
 <meta property="og:description" content="${desc}">
 <meta property="og:image" content="${site}og.jpg">
 <meta property="og:image:width" content="1200">
@@ -202,13 +200,13 @@ writeFileSync(new URL('index.html', import.meta.url), `<!DOCTYPE html>
 <body>
 <a class="skip" href="#main">본문으로 건너뛰기</a>
 <div class="bar">
-  <a class="home" href="#top" aria-label="맨 위 책장으로"><span>네이버인의 </span>서재</a>
-  <nav class="names" aria-label="추천한 사람"><button class="now" type="button" aria-expanded="false" aria-controls="names" hidden><span class="sr">이름 목록, </span><span class="label">추천한 사람</span><span class="at"></span></button><ul id="names">${nav('네이버인의 서재', people.map((p) => [p.name, p.name]))}${nav('웹툰작가의 서재', artists.map((a) => [a.name, a.name]))}${nav('함께 전시된 책', [['신입사원', '신입사원'], ['임직원', '임직원이 쓴 책']])}</ul></nav>
+  <a class="home" href="#top" aria-label="맨 위 책장으로"><span>커넥트 라운지 </span>전시 도서</a>
+  <nav class="names" aria-label="추천한 사람"><button class="now" type="button" aria-expanded="false" aria-controls="names" hidden><span class="sr">이름 목록, </span><span class="label">추천한 사람</span><span class="at"></span></button><ul id="names">${nav('리더 추천 도서', people.map((p) => [p.name, p.name]))}${nav('웹툰작가의 서재', artists.map((a) => [a.name, a.name]))}${nav('함께 전시된 책', [['신입사원', '신입사원'], ['임직원', '임직원이 쓴 책']])}</ul></nav>
   <button class="find" type="button" aria-haspopup="dialog" aria-keyshortcuts="/" hidden>책 찾기</button>
 </div>
 <header class="hero" id="top">
   <div class="title">
-    <h1><span class="mark">네이버인의 서재</span></h1>
+    <h1><span class="mark">커넥트 라운지 전시&nbsp;도서</span></h1>
     <p>네이버 커넥트 라운지에 전시된 책과 추천사입니다.<br>네이버의 <a href="#책장-리더">리더 ${people.length}명</a>, <a href="#책장-웹툰작가">웹툰작가 ${artists.length}명</a>, <a href="#책장-신입사원">신입사원 ${rookies.length}명</a>이 고른 책에 작가와 <a href="#책장-임직원">임직원이 쓴 책</a>을 더해 모두 ${total}종입니다.</p>
   </div>${bookcase}
 </header>
