@@ -1,4 +1,5 @@
 // data.mjs로 첫 페이지(index.html)와 코너별 페이지를 만든다. 실행: node build.mjs
+import { createHash } from 'node:crypto';
 import { writeFileSync, readFileSync } from 'node:fs';
 import { books, people, artists, rookies, written } from './data.mjs';
 
@@ -184,6 +185,9 @@ const idle = Object.keys(books).filter((k) => !all.some((x) => x.keys.includes(k
 if (idle.length) throw new Error('쓰이지 않은 책: ' + idle);
 const site = 'https://benelog.github.io/connect-lounge/';
 const home = '커넥트 라운지 전시 도서';
+// 내용이 바뀌면 주소도 바뀌게 해서, 새 페이지에 캐시에 남은 예전 스타일이 붙지 않게 한다
+const asset = (name) => `${name}?v=${createHash('sha256').update(readFileSync(new URL(name, import.meta.url))).digest('hex').slice(0, 8)}`;
+
 // 코너 탭. 넓은 화면에서는 맨 위 바에, 좁은 화면에서는 페이지 머리와 펼친 목차에 보인다
 const tabs = (kind) => `<nav class="corners" aria-label="코너">${corners.map((c) => `<a href="${file[c.kind]}"${c.kind === kind ? ' aria-current="page"' : ''}>${c.name}</a>`).join('')}</nav>`;
 
@@ -210,7 +214,7 @@ const page = ({ path, title, desc, body, kind, side = '' }) => writeFileSync(new
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="${asset('style.css')}">
 </head>
 <body>
 <a class="skip" href="#main">본문으로 건너뛰기</a>
@@ -238,7 +242,7 @@ ${body}
   <ul>${finder}
   </ul>
 </dialog>
-<script src="script.js"></script>
+<script src="${asset('script.js')}"></script>
 </body>
 </html>
 `);
