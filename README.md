@@ -6,6 +6,7 @@ https://benelog.github.io/connect-lounge/
 
 - `data.mjs`: 책, 추천인, 추천사
 - `build.mjs`: `data.mjs`로 `index.html`을 만드는 스크립트 (`node build.mjs`)
+- `og.jpg`: 메신저와 SNS 미리보기 이미지. 맨 위 책장을 1200×630으로 찍은 것이라, 책장이 바뀌면 다시 찍는다
 - `covers/`: 교보문고에서 가져온 표지 이미지
 
 네이버나 교보문고가 운영하는 페이지가 아닙니다.
