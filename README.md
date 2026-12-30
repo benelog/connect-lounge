@@ -9,7 +9,7 @@ https://benelog.github.io/connect-lounge/
 - `index.html`: 모든 표지가 있는 첫 페이지
 - `leaders.html`, `webtoon.html`, `rookies.html`, `written.html`: 리더, 웹툰작가, 신입사원, 임직원이 쓴 책 코너
 - `script.js`: 코너 페이지의 목차와 책 찾기
-- `og.jpg`: 메신저와 SNS 미리보기 이미지. 맨 위 책장을 1200×630으로 찍은 것이라, 책장이 바뀌면 다시 찍는다
+- `og/`: 페이지마다 하나씩 있는 메신저와 SNS 미리보기 이미지. 책이 바뀌면 `node build.mjs && node og.mjs && node build.mjs`로 다시 찍는다
 - `covers/`: 교보문고에서 가져온 표지 이미지
 
 네이버나 교보문고가 운영하는 페이지가 아닙니다.

@@ -206,10 +206,10 @@ const page = ({ path, title, desc, body, kind, side = '' }) => writeFileSync(new
 <meta property="og:url" content="${site}${path}">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${desc}">
-<meta property="og:image" content="${site}og.jpg">
+<meta property="og:image" content="${site}${asset(`og/${path.replace('.html', '') || 'index'}.jpg`)}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="추천한 사람별로 책 표지를 세워 둔 책장">
+<meta property="og:image:alt" content="${title.split(' | ')[0]}, 책 표지를 세워 둔 책장">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
