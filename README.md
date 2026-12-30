@@ -5,7 +5,10 @@
 https://benelog.github.io/connect-lounge/
 
 - `data.mjs`: 책, 추천인, 추천사
-- `build.mjs`: `data.mjs`로 `index.html`을 만드는 스크립트 (`node build.mjs`)
+- `build.mjs`: `data.mjs`로 아래 페이지를 만드는 스크립트 (`node build.mjs`)
+- `index.html`: 모든 표지가 있는 첫 페이지
+- `leaders.html`, `webtoon.html`, `rookies.html`, `written.html`: 리더, 웹툰작가, 신입사원, 임직원이 쓴 책 코너
+- `script.js`: 코너 페이지의 목차와 책 찾기
 - `og.jpg`: 메신저와 SNS 미리보기 이미지. 맨 위 책장을 1200×630으로 찍은 것이라, 책장이 바뀌면 다시 찍는다
 - `covers/`: 교보문고에서 가져온 표지 이미지
 

@@ -1,4 +1,4 @@
-// data.mjs로 index.html을 만든다. 실행: node build.mjs
+// data.mjs로 첫 페이지(index.html)와 코너별 페이지를 만든다. 실행: node build.mjs
 import { writeFileSync, readFileSync } from 'node:fs';
 import { books, people, artists, rookies, written } from './data.mjs';
 
@@ -23,6 +23,9 @@ for (const b of Object.values(books)) if (b.isbn) b.size = jpegSize(new URL(`cov
 
 // 전시된 자리 하나하나. who는 '○○도 추천한 책' 링크에, find는 책 찾기 목록에 쓴다.
 // kind는 책 찾기의 코너 필터에, more는 목록에 늘 보이지는 않지만 찾을 수 있는 말(직함, 소속, 추천 대상)에 쓴다
+// 코너마다 페이지가 하나씩 있고, 자리의 주소는 '페이지#id'다
+const file = { exec: 'leaders.html', toon: 'webtoon.html', newbie: 'rookies.html', written: 'written.html' };
+const link = (x) => `${file[x.kind]}#${x.id}`;
 const pickTitle = ([k, , title]) => title ?? books[[k].flat()[0]].title;
 const execs = people.map((p) => ({ ...p, bays: p.picks.map((x, i) => ({
   id: `${p.name}-${i + 1}`, keys: [x[0]].flat(), title: pickTitle(x), text: x[1], n: i + 1, who: `${p.name}님`, find: `${p.name}님 추천`, kind: 'exec', more: [p.role, '네이버 리더'],
@@ -95,7 +98,7 @@ const authorPaper = (x) => `
 
 const bay = (x, paper) => {
   const others = all.filter((y) => y !== x && y.who && y.keys.some((k) => x.keys.includes(k)))
-    .map((y) => `<a href="#${y.id}">${y.who}도 추천한 책</a>`).join('');
+    .map((y) => `<a href="${link(y)}">${y.who}도 추천한 책</a>`).join('');
   return `
     <article class="bay" id="${x.id}">
       <div class="niche">
@@ -109,12 +112,21 @@ const bay = (x, paper) => {
 
 const toc = (label, bays, tag = 'ul') => `<${tag} class="toc" aria-label="${label}">${bays.map((x) => `<li><a href="#${x.id}">${esc(flat(x.title))}${x.whose ? `<span class="whose"> ${x.whose}</span>` : ''}</a></li>`).join('')}</${tag}>`;
 // 선반 끝에서 메뉴를 열지 않고 앞뒤 선반으로 넘어간다
-const order = [...people, ...artists].map((p) => [p.name, p.name]).concat([['신입사원', '신입사원'], ['임직원', '임직원이 쓴 책']]);
+const corners = [
+  { kind: 'exec', name: '리더', shelves: people.map(({ name }) => ({ id: name, name })) },
+  { kind: 'toon', name: '웹툰작가', shelves: artists.map(({ name }) => ({ id: name, name })) },
+  { kind: 'newbie', name: '신입사원', shelves: [{ id: '신입사원' }] },
+  { kind: 'written', name: '임직원이 쓴 책', shelves: [{ id: '임직원' }] },
+];
+// 코너의 처음과 끝에서는 앞뒤 코너의 페이지로 이어진다
 const turn = (id) => {
-  const at = order.findIndex(([x]) => x === id);
-  const [prev, next] = [order[at - 1], order[at + 1]];
+  const c = corners.findIndex((x) => x.shelves.some((y) => y.id === id));
+  const { shelves } = corners[c];
+  const at = shelves.findIndex((x) => x.id === id);
+  const to = (step) => (shelves[at + step] ? [`#${shelves[at + step].id}`, shelves[at + step].name] : corners[c + step] && [file[corners[c + step].kind], corners[c + step].name]);
+  const [prev, next] = [to(-1), to(1)];
   return `
-    <p class="turn">${prev ? `<a href="#${prev[0]}">이전: ${prev[1]}</a>` : ''}<a class="next" href="#${next ? next[0] : 'top'}">${next ? `다음: ${next[1]}` : '맨 위 책장으로'}</a></p>`;
+    <p class="turn">${prev ? `<a href="${prev[0]}">이전: ${prev[1]}</a>` : ''}<a class="next" href="${next ? next[0] : './'}">${next ? `다음: ${next[1]}` : '첫 페이지로'}</a></p>`;
 };
 // long은 책이 많은 코너. 맨 위 바에 몇 번째 책인지 함께 보인다
 const shelf = ({ id, name, kind, intro, toc, bays, long }) => `
@@ -128,33 +140,33 @@ const shelf = ({ id, name, kind, intro, toc, bays, long }) => `
     </header>${bays.join('')}${bays.length % 2 === 0 ? `
     <div class="bay filler" aria-hidden="true"><div class="niche"></div><div class="ledge"></div></div>` : ''}${turn(id)}
   </section>`;
-// 코너 이름은 전시 패널처럼 세 줄로 어긋나게 적는다
-const sign = (words) => `
-          <h2 class="sign">${words.map((w) => `<span class="mark">${w}</span>`).join(' ')}</h2>`;
+// 코너 이름은 전시 패널처럼 세 줄로 어긋나게 적는다. 선반이 하나뿐인 코너에서는 이것이 페이지 제목이다
+const sign = (words, h = 'h2') => `
+          <${h} class="sign">${words.map((w) => `<span class="mark">${w}</span>`).join(' ')}</${h}>`;
 
 const execShelf = (p) => shelf({ id: p.name, name: p.name, kind: 'exec', toc: toc(`${p.name}님이 추천한 책`, p.bays, 'ol'), bays: p.bays.map((x) => bay(x, execPaper(x, p.name))), intro: `
           <p class="mark small">네이버인의 서재</p>
           <p class="mark small is">독서는</p><blockquote>${p.quote.map((q) => `<span class="mark">${sup(esc(q))}</span>`).join('<br>')}</blockquote>
           <div class="who"><h2>${p.name}</h2><p>${esc(p.role)}</p></div>` });
 const toonShelf = (a) => shelf({ id: a.name, name: a.name, kind: 'toon', toc: toc(`${a.name} 작가가 쓰거나 추천한 책`, a.bays), bays: a.bays.map((x) => bay(x, toonPaper(x))), intro: sign(['네이버', '웹툰작가', `${a.name}의 서재`]) });
-const newbieShelf = shelf({ id: '신입사원', name: '신입사원', kind: 'newbie', long: true, toc: toc('신입사원이 추천한 책', newbies), bays: newbies.map((x) => bay(x, newbiePaper(x))), intro: sign(['네이버', '신입사원', '추천 도서']) });
-const authorShelf = shelf({ id: '임직원', name: '임직원이 쓴 책', kind: 'written', long: true, toc: toc('네이버 임직원이 쓴 책', authors), bays: authors.map((x) => bay(x, authorPaper(x))), intro: sign(['네이버', '임직원이', '쓴 책']) });
+const newbieShelf = shelf({ id: '신입사원', name: '신입사원', kind: 'newbie', long: true, toc: toc('신입사원이 추천한 책', newbies), bays: newbies.map((x) => bay(x, newbiePaper(x))), intro: sign(['네이버', '신입사원', '추천 도서'], 'h1') });
+const authorShelf = shelf({ id: '임직원', name: '임직원이 쓴 책', kind: 'written', long: true, toc: toc('네이버 임직원이 쓴 책', authors), bays: authors.map((x) => bay(x, authorPaper(x))), intro: sign(['네이버', '임직원이', '쓴 책'], 'h1') });
 
-// 맨 위 책장: 추천한 사람별로 책을 묶고 선반 앞면에 이름표를 붙인다
-const spine = (key, id, eager) => `<a href="#${id}" data-title="${esc(flat(books[key].title))}">${cover(key, !eager)}</a>`;
-const group = (bays, href, name, role, eager) => `
+// 첫 페이지의 책장: 추천한 사람별로 책을 묶고 선반 앞면에 이름표를 붙인다
+const spine = (key, x, eager) => `<a href="${link(x)}" data-title="${esc(flat(books[key].title))}">${cover(key, !eager)}</a>`;
+const group = (bays, id, name, role, eager) => `
     <li>
-      <div class="books">${bays.flatMap((x) => x.keys.map((k) => spine(k, x.id, eager))).join('')}</div>
-      <a class="owner" href="#${href}"><b>${name}</b> <span>${esc(role)}</span></a>
+      <div class="books">${bays.flatMap((x) => x.keys.map((k) => spine(k, x, eager))).join('')}</div>
+      <a class="owner" href="${link({ kind: bays[0].kind, id })}"><b>${name}</b> <span>${esc(role)}</span></a>
     </li>`;
-const corner = (id, label, href, items, kind = '') => `
-  <h2 class="corner ${kind}" id="책장-${id}"><a class="mark" href="#${href}">${label}</a></h2>
+const corner = (id, label, kind, items) => `
+  <h2 class="corner ${kind}" id="책장-${id}"><a href="${file[kind]}"><span class="mark">${label}</span> <span class="more">모두 보기</span></a></h2>
   <ul class="case" aria-label="${label}">${items.join('')}
   </ul>`;
-const bookcase = corner('리더', '네이버 리더 추천 도서', people[0].name, execs.map((p, n) => group(p.bays, p.name, p.name, p.role, n < 5)))
-  + corner('웹툰작가', '네이버 웹툰작가의 서재', artists[0].name, toons.map((a) => group(a.bays, a.name, a.name, '웹툰작가')))
-  + corner('신입사원', '네이버 신입사원 추천 도서', '신입사원', newbies.map((x) => group([x], x.id, x.name, '신입사원')))
-  + corner('임직원', '네이버 임직원이 쓴 책', '임직원', authors.map((x) => group([x], x.id, byline(x), x.by[0][1].split(',')[0])), 'blue');
+const bookcase = corner('리더', '네이버 리더 추천 도서', 'exec', execs.map((p, n) => group(p.bays, p.name, p.name, p.role, n < 5)))
+  + corner('웹툰작가', '네이버 웹툰작가의 서재', 'toon', toons.map((a) => group(a.bays, a.name, a.name, '웹툰작가')))
+  + corner('신입사원', '네이버 신입사원 추천 도서', 'newbie', newbies.map((x) => group([x], x.id, x.name, '신입사원')))
+  + corner('임직원', '네이버 임직원이 쓴 책', 'written', authors.map((x) => group([x], x.id, byline(x), x.by[0][1].split(',')[0])));
 
 // 책 찾기 목록
 const found = (key, x) => {
@@ -162,7 +174,7 @@ const found = (key, x) => {
   const n = all.filter((y) => y.who && y.keys.includes(key)).length;
   const many = n > 1 ? `${n}명 추천` : '';
   return `
-    <li data-kind="${x.kind}" data-find="${esc([flat(b.title), b.author, x.find, many].filter(Boolean).join('|'))}" data-more="${esc(x.more.join('|'))}"><a href="#${x.id}">${cover(key)}<span class="what"><b>${esc(flat(b.title))}</b><span>${esc(b.author)}</span><span>${x.find}${many ? ` <em>${many}</em>` : ''}</span><span class="why" hidden></span></span></a></li>`;
+    <li data-kind="${x.kind}" data-find="${esc([flat(b.title), b.author, x.find, many].filter(Boolean).join('|'))}" data-more="${esc(x.more.join('|'))}"><a href="${link(x)}">${cover(key)}<span class="what"><b>${esc(flat(b.title))}</b><span>${esc(b.author)}</span><span>${x.find}${many ? ` <em>${many}</em>` : ''}</span><span class="why" hidden></span></span></a></li>`;
 };
 const finder = all.flatMap((x) => x.keys.map((k) => found(k, x))).join('');
 const kinds = [['', '전체'], ['exec', '리더'], ['toon', '웹툰작가'], ['newbie', '신입사원'], ['written', '임직원 저서']];
@@ -170,22 +182,25 @@ const kinds = [['', '전체'], ['exec', '리더'], ['toon', '웹툰작가'], ['n
 const total = new Set(all.flatMap((x) => x.keys)).size;
 const idle = Object.keys(books).filter((k) => !all.some((x) => x.keys.includes(k)));
 if (idle.length) throw new Error('쓰이지 않은 책: ' + idle);
-const nav = (label, list) => `<li class="cat" aria-hidden="true">${label}</li>${list.map(([href, name]) => `<li><a href="#${href}">${name}</a></li>`).join('')}`;
 const site = 'https://benelog.github.io/connect-lounge/';
-const desc = `네이버 커넥트 라운지에 전시된 책 ${total}종과 추천사를 옮겨 적었습니다.`;
+const home = '커넥트 라운지 전시 도서';
+// 코너 탭. 넓은 화면에서는 맨 위 바에, 좁은 화면에서는 페이지 머리와 펼친 목차에 보인다
+const tabs = (kind) => `<nav class="corners" aria-label="코너">${corners.map((c) => `<a href="${file[c.kind]}"${c.kind === kind ? ' aria-current="page"' : ''}>${c.name}</a>`).join('')}</nav>`;
 
-writeFileSync(new URL('index.html', import.meta.url), `<!DOCTYPE html>
+// path가 빈 문자열이면 첫 페이지다
+// side는 코너 페이지의 왼쪽 목차. 좁은 화면에서는 바의 버튼을 눌러 펼친다
+const page = ({ path, title, desc, body, kind, side = '' }) => writeFileSync(new URL(path || 'index.html', import.meta.url), `<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>커넥트 라운지 전시 도서</title>
+<title>${title}</title>
 <meta name="description" content="${desc}">
-<link rel="canonical" href="${site}">
+<link rel="canonical" href="${site}${path}">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ko_KR">
-<meta property="og:url" content="${site}">
-<meta property="og:title" content="커넥트 라운지 전시 도서">
+<meta property="og:url" content="${site}${path}">
+<meta property="og:title" content="${title}">
 <meta property="og:description" content="${desc}">
 <meta property="og:image" content="${site}og.jpg">
 <meta property="og:image:width" content="1200">
@@ -200,18 +215,15 @@ writeFileSync(new URL('index.html', import.meta.url), `<!DOCTYPE html>
 <body>
 <a class="skip" href="#main">본문으로 건너뛰기</a>
 <div class="bar">
-  <a class="home" href="#top" aria-label="맨 위 책장으로"><span>커넥트 라운지 </span>전시 도서</a>
-  <nav class="names" aria-label="추천한 사람"><button class="now" type="button" aria-expanded="false" aria-controls="names" hidden><span class="sr">이름 목록, </span><span class="label">추천한 사람</span><span class="at"></span></button><ul id="names">${nav('리더 추천 도서', people.map((p) => [p.name, p.name]))}${nav('웹툰작가의 서재', artists.map((a) => [a.name, a.name]))}${nav('함께 전시된 책', [['신입사원', '신입사원'], ['임직원', '임직원이 쓴 책']])}</ul></nav>
+  <a class="home" href="${path ? './' : '#top'}" aria-label="${home} 첫 페이지"><span>커넥트 라운지 </span>전시 도서</a>
+  ${tabs(kind)}${side && `
+  <button class="now" type="button" aria-expanded="false" aria-controls="side" hidden><span class="sr">목차, </span><span class="label">${corners.find((c) => c.kind === kind).name}</span><span class="at"></span></button>`}
   <button class="find" type="button" aria-haspopup="dialog" aria-keyshortcuts="/" hidden>책 찾기</button>
 </div>
-<header class="hero" id="top">
-  <div class="title">
-    <h1><span class="mark">커넥트 라운지 전시&nbsp;도서</span></h1>
-    <p>네이버 커넥트 라운지에 전시된 책과 추천사입니다.<br>네이버의 <a href="#책장-리더">리더 ${people.length}명</a>, <a href="#책장-웹툰작가">웹툰작가 ${artists.length}명</a>, <a href="#책장-신입사원">신입사원 ${rookies.length}명</a>이 고른 책에 작가와 <a href="#책장-임직원">임직원이 쓴 책</a>을 더해 모두 ${total}종입니다.</p>
-  </div>${bookcase}
-</header>
-<main id="main" tabindex="-1">${execs.map(execShelf).join('')}${toons.map(toonShelf).join('')}${newbieShelf}${authorShelf}
-</main>
+${side ? `<div class="split">
+<div class="side" id="side">${tabs(kind)}${side}</div>
+${body}
+</div>` : body}
 <footer>
   <p>2026년 12월 8일과 28일에 전시를 보고 찍은 사진에서 옮겨 적었습니다. 직함과 소속은 전시 패널의 표기를 따랐습니다.</p>
   <p>표지 이미지는 교보문고에서 가져왔고, 품절과 절판 여부는 책을 옮겨 적은 2026년 12월 17일과 30일 기준입니다. 네이버나 교보문고가 운영하는 페이지가 아닙니다.</p>
@@ -226,139 +238,40 @@ writeFileSync(new URL('index.html', import.meta.url), `<!DOCTYPE html>
   <ul>${finder}
   </ul>
 </dialog>
-<script>
-// 지금 보고 있는 선반의 주인을 이름표에 표시한다
-const links = new Map([...document.querySelectorAll('.names a')].map((a) => [a.textContent, a]));
-const strip = document.querySelector('.names ul');
-const now = document.querySelector('.now');
-const onLine = new Set();
-const io = new IntersectionObserver((entries) => {
-  for (const e of entries) onLine[e.isIntersecting ? 'add' : 'delete'](e.target);
-  const shelf = [...onLine].findLast((x) => x.matches('.shelf'));
-  const a = links.get(shelf?.dataset.name);
-  const was = strip.querySelector('[aria-current]');
-  // 책이 많은 코너에서는 몇 번째 책인지도 적는다. 두 줄로 놓인 폭에서는 10–11/19처럼 된다
-  const nth = shelf?.dataset.total ? [...shelf.querySelectorAll('article')].flatMap((x, i) => (onLine.has(x) ? [i + 1] : [])) : [];
-  const at = nth.length ? [...new Set([nth[0], nth.at(-1)])].join('–') + '/' + shelf.dataset.total : '';
-  if (was !== a) {
-    was?.removeAttribute('aria-current');
-    was?.removeAttribute('data-at');
-    a?.setAttribute('aria-current', 'true');
-  }
-  if (a) a.dataset.at = at;
-  if (a && was !== a) strip.scrollLeft = a.offsetLeft - strip.clientWidth / 2 + a.offsetWidth / 2;
-  now.querySelector('.label').textContent = a?.textContent ?? '추천한 사람';
-  now.querySelector('.at').textContent = at;
-}, { rootMargin: '-20% 0px -80% 0px' });
-document.querySelectorAll('.shelf, .shelf[data-total] article').forEach((s) => io.observe(s));
-
-// 이름이 한 줄에 다 들어가지 않는 폭에서는 버튼을 눌러 모두 펼친다
-const names = document.querySelector('.names');
-const unfold = (on) => { names.classList.toggle('open', on); now.setAttribute('aria-expanded', on); };
-names.classList.add('folds');
-now.hidden = false;
-now.addEventListener('click', () => unfold(!names.classList.contains('open')));
-document.addEventListener('click', (e) => { if (!now.contains(e.target) && (!strip.contains(e.target) || e.target.closest('a'))) unfold(false); });
-names.addEventListener('focusout', (e) => { if (e.relatedTarget && !names.contains(e.relatedTarget)) unfold(false); });
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || !names.classList.contains('open')) return;
-  unfold(false);
-  now.focus();
-});
-
-// 책 찾기. 초성만 적어도 찾는다 (ㅅㅍㅇㅅ → 사피엔스)
-const finder = document.querySelector('.finder');
-const input = finder.querySelector('input');
-const count = finder.querySelector('.count');
-const opener = document.querySelector('.find');
-const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
-const squash = (s) => s.normalize('NFC').toLowerCase().replace(/\\s/g, '');
-const cho = (c) => CHO[Math.floor((c.charCodeAt(0) - 0xac00) / 588)];
-const has = (text, q) => {
-  for (let i = 0; i + q.length <= text.length; i++) {
-    if ([...q].every((c, j) => c === text[i + j] || (CHO.includes(c) && c === cho(text[i + j])))) return true;
-  }
-  return false;
-};
-const split = (s) => (s ? s.split('|') : []);
-const list = finder.querySelector('ul');
-const kinds = [...finder.querySelectorAll('.kinds button')];
-const rows = [...list.children].map((li) => ({
-  li, link: li.firstElementChild, why: li.querySelector('.why'), kind: li.dataset.kind,
-  main: split(li.dataset.find).map(squash), more: split(li.dataset.more).map((text) => ({ text, key: squash(text) })),
-}));
-const shown = () => [...list.children].filter((li) => !li.hidden).map((li) => li.firstElementChild);
-const search = () => {
-  const q = squash(input.value);
-  const words = input.value.split(/\\s+/).map(squash).filter(Boolean);
-  // 붙여 쓴 말 그대로 있거나, 띄어 쓴 낱말이 모두 어딘가에 있으면 찾은 것으로 본다
-  const match = (fields) => fields.some((f) => has(f, q)) || words.every((w) => fields.some((f) => has(f, w)));
-  const kind = kinds.find((b) => b.getAttribute('aria-pressed') === 'true').dataset.kind;
-  let elsewhere = 0;
-  for (const r of rows) {
-    r.first = match(r.main);
-    const hit = r.first || match([...r.main, ...r.more.map((m) => m.key)]);
-    r.li.hidden = !hit || (kind !== '' && r.kind !== kind);
-    if (hit && r.li.hidden) elsewhere++;
-    // 목록에 보이지 않는 직함이나 소속으로 찾았으면 그 말을 보여 준다
-    const left = words.filter((w) => !r.main.some((f) => has(f, w)));
-    r.why.textContent = hit && !r.first ? r.more.filter((m) => has(m.key, q) || left.some((w) => has(m.key, w))).map((m) => m.text).join(' · ') : '';
-    r.why.hidden = !r.why.textContent;
-  }
-  // 제목, 저자, 이름으로 찾은 책을 앞에 둔다
-  list.append(...rows.filter((r) => r.first).map((r) => r.li), ...rows.filter((r) => !r.first).map((r) => r.li));
-  const n = shown().length;
-  count.textContent = n ? (q || kind ? n + '건' + (q ? ' 찾음' : '') : 'ㅅㅍㅇㅅ처럼 초성만 적어도 찾습니다.')
-    : elsewhere ? '이 코너에는 없고, 전체에서는 ' + elsewhere + '건을 찾았습니다.' : '맞는 책이 없습니다. 제목이나 이름의 일부만 적어 보세요.';
-  finder.scrollTop = 0;
-};
-// 검색어와 목록 위치를 남겨 두어, 책을 보고 와서 이어 찾을 수 있다
-let place = 0;
-finder.addEventListener('scroll', () => { if (finder.open) place = finder.scrollTop; });
-const show = () => {
-  unfold(false);
-  finder.showModal();
-  input.focus({ preventScroll: true });
-  input.select();
-  finder.scrollTop = place;
-};
-// 여는 것을 방문 기록에 남겨, 뒤로 가면 페이지가 움직이는 대신 창이 닫힌다
-const open = () => { history.pushState({ finder: true }, ''); show(); };
-if (history.state?.finder) history.replaceState(null, '');
-addEventListener('popstate', (e) => {
-  if (!e.state?.finder) finder.close();
-  else if (!finder.open) show();
-});
-finder.addEventListener('close', () => { if (history.state?.finder) history.back(); });
-search();
-opener.hidden = false;
-opener.addEventListener('click', open);
-input.addEventListener('input', search);
-for (const b of kinds) b.addEventListener('click', () => { for (const x of kinds) x.setAttribute('aria-pressed', x === b); search(); });
-finder.querySelector('.close').addEventListener('click', () => finder.close());
-finder.addEventListener('click', (e) => {
-  if (e.target === finder) finder.close();
-  const a = e.target.closest('li a');
-  if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
-  e.preventDefault();
-  finder.close();
-  location.replace(a.hash);
-});
-finder.addEventListener('keydown', (e) => {
-  if (e.isComposing) return;
-  const found = shown();
-  const at = found.indexOf(document.activeElement);
-  // 검색 칸의 기본 동작은 검색어만 지우는 것이라, 한 번에 닫히게 한다
-  if (e.key === 'Escape') { e.preventDefault(); finder.close(); }
-  if (e.key === 'Enter' && e.target === input) { e.preventDefault(); if (squash(input.value)) found[0]?.click(); }
-  if (e.key === 'ArrowDown') { e.preventDefault(); found[at + 1]?.focus(); }
-  if (e.key === 'ArrowUp') { e.preventDefault(); (found[at - 1] ?? input).focus(); }
-});
-document.addEventListener('keydown', (e) => {
-  if (e.key === '/' && !finder.open && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); open(); }
-});
-</script>
+<script src="script.js"></script>
 </body>
 </html>
 `);
+
+page({
+  path: '', title: home, desc: `네이버 커넥트 라운지에 전시된 책 ${total}종과 추천사를 옮겨 적었습니다.`,
+  body: `<main class="hero" id="main" tabindex="-1">
+  <div class="title" id="top">
+    <h1><span class="mark">커넥트 라운지 전시&nbsp;도서</span></h1>
+    <p>네이버 커넥트 라운지에 전시된 책과 추천사입니다. 표지를 누르면 추천사를 볼 수 있습니다.<br>네이버의 <a href="#책장-리더">리더 ${people.length}명</a>, <a href="#책장-웹툰작가">웹툰작가 ${artists.length}명</a>, <a href="#책장-신입사원">신입사원 ${rookies.length}명</a>이 고른 책에 작가와 <a href="#책장-임직원">임직원이 쓴 책</a>을 더해 모두 ${total}종입니다.</p>
+  </div>${bookcase}
+</main>`,
+});
+
+const cornerPage = (kind, title, desc, shelves, side, heading = '') => page({
+  path: file[kind], title: `${title} | ${home}`, desc, kind, side,
+  body: `<main id="main" tabindex="-1">
+<header class="page">
+  ${tabs(kind)}${heading && `
+  <h1><span class="mark">${heading}</span></h1>`}
+</header>${shelves}
+</main>`,
+});
+// 사람 목차는 지금 보는 사람의 책만 펼치고, 책 목차는 제목과 이름을 함께 적는다
+const entry = (x) => `<li><a href="#${x.id}">${esc(flat(x.title))}${x.whose ? ` <span>${x.whose}</span>` : ''}</a></li>`;
+const byPerson = (label, list) => `
+  <nav class="index people" aria-label="${label}"><p>${label}</p><ul>${list.map((p) => `
+    <li><a href="#${p.name}">${p.name}</a><ul>${p.bays.map(entry).join('')}</ul></li>`).join('')}
+  </ul></nav>`;
+const byBook = (label, list) => `
+  <nav class="index" aria-label="${label}"><p>${label}</p><ul>${list.map(entry).join('')}</ul></nav>`;
+cornerPage('exec', '네이버 리더 추천 도서', `네이버 커넥트 라운지에 전시된 네이버 리더 ${people.length}명의 추천 도서와 추천사입니다.`, execs.map(execShelf).join(''), byPerson(`리더 ${people.length}명`, execs), '네이버 리더 추천 도서');
+cornerPage('toon', '네이버 웹툰작가의 서재', `네이버 커넥트 라운지에 전시된 웹툰작가 ${artists.length}명의 책과 추천 도서입니다.`, toons.map(toonShelf).join(''), byPerson(`웹툰작가 ${artists.length}명`, toons), '네이버 웹툰작가의 서재');
+cornerPage('newbie', '네이버 신입사원 추천 도서', `네이버 커넥트 라운지에 전시된 신입사원 ${rookies.length}명의 추천 도서와 추천사입니다.`, newbieShelf, byBook(`추천 도서 ${newbies.length}권`, newbies));
+cornerPage('written', '네이버 임직원이 쓴 책', `네이버 커넥트 라운지에 전시된 네이버 임직원이 쓴 책 ${written.length}종입니다.`, authorShelf, byBook(`임직원이 쓴 책 ${authors.length}권`, authors));
 console.log(`자리 ${all.length}곳, 책 ${total}종`);
