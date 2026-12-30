@@ -1,6 +1,6 @@
 // data.mjs로 index.html을 만든다. 실행: node build.mjs
 import { writeFileSync, readFileSync } from 'node:fs';
-import { books, people, written } from './data.mjs';
+import { books, people, artists, rookies, written } from './data.mjs';
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const flat = (s) => s.replace(/\n/g, ' ');
@@ -21,8 +21,24 @@ function jpegSize(file) {
 }
 for (const b of Object.values(books)) if (b.isbn) b.size = jpegSize(new URL(`covers/${b.isbn}.jpg`, import.meta.url));
 
-const picks = people.flatMap((p) => p.picks.map(([k], i) => ({ p, keys: [k].flat(), id: `${p.name}-${i + 1}` })));
-const pickTitle = ([k, , title]) => flat(title ?? books[[k].flat()[0]].title);
+// 전시된 자리 하나하나. who는 '○○도 추천한 책' 링크에, find는 책 찾기 목록에 쓴다
+const pickTitle = ([k, , title]) => title ?? books[[k].flat()[0]].title;
+const execs = people.map((p) => ({ ...p, bays: p.picks.map((x, i) => ({
+  id: `${p.name}-${i + 1}`, keys: [x[0]].flat(), title: pickTitle(x), text: x[1], n: i + 1, who: `${p.name}님`, find: `${p.name}님 추천`,
+})) }));
+const toons = artists.map((a) => ({ ...a, bays: [...a.works.map((x) => [x, true]), ...a.picks.map((x) => [x, false])].map(([x, own], i) => ({
+  id: `${a.name}-${i + 1}`, keys: [x[0]].flat(), title: pickTitle(x), text: x[1], band: `${a.name} 작가가 ${own ? '쓴' : '추천하는'} 책입니다.`,
+  who: own ? null : `${a.name} 작가`, find: own ? `${a.name} 작가가 쓴 책` : `${a.name} 작가 추천`,
+})) }));
+const newbies = rookies.map(([name, key, call, text]) => ({ id: name, name, keys: [key], title: books[key].title, call, text, who: `신입사원 ${name}님`, find: `신입사원 ${name}님 추천` }));
+const authors = written.map((w) => {
+  const [name] = w.by[0];
+  const same = written.filter((x) => x.by[0][0] === name);
+  return { ...w, id: same.length > 1 ? `${name}-${same.indexOf(w) + 1}` : name, keys: [w.book], title: books[w.book].title, who: null, find: '네이버 임직원이 쓴 책' };
+});
+const all = [...execs.flatMap((p) => p.bays), ...toons.flatMap((p) => p.bays), ...newbies, ...authors];
+const ids = [...all.map((x) => x.id), ...people.map((p) => p.name), ...artists.map((a) => a.name)];
+if (new Set(ids).size !== ids.length) throw new Error('같은 id가 있음: ' + ids.filter((x, i) => ids.indexOf(x) !== i));
 
 const cover = (key, lazy = true) => {
   const b = books[key];
@@ -46,55 +62,88 @@ const ledge = (keys, others = '') => {
 
 const stand = (keys) => `<div class="stand${keys.length > 1 ? ' pair' : ''}">${keys.map((k) => `<div class="book">${cover(k)}</div>`).join('')}</div>`;
 
-const bay = (person, [k, text, title], i) => {
-  const keys = [k].flat();
-  const id = `${person.name}-${i + 1}`;
-  const others = picks.filter((x) => x.id !== id && x.keys.some((y) => keys.includes(y)))
-    .map((x) => `<a href="#${x.id}">${x.p.name}님도 추천한 책</a>`).join('');
-  return `
-    <article class="bay" id="${id}">
-      <div class="niche">
-        ${stand(keys)}
-        <div class="plate"><div class="paper">
+// 추천 도서와 웹툰작가, 신입사원 패널은 먹색이고 임직원이 쓴 책 패널은 파란색이다
+const execPaper = (x, name) => `
           <div class="head">
-            <p class="mark small">${person.name}님이 추천하는 책입니다.</p>
-            <h3><span class="mark">${lines(title ?? books[keys[0]].title)}</span></h3>
-            <p class="author">${esc(books[keys[0]].author)}</p>
+            <p class="mark small">${name}님이 추천하는 책입니다.</p>
+            <h3><span class="mark">${lines(x.title)}</span></h3>
+            <p class="author">${esc(books[x.keys[0]].author)}</p>
           </div>
-          <div class="words">${paras(text)}</div>
-          <p class="foot"><span class="sr">${person.name}님의 추천 도서 </span>${i + 1}</p>
+          <div class="words">${paras(x.text)}</div>
+          <p class="foot"><span class="sr">${name}님의 추천 도서 </span>${x.n}</p>`;
+const base = (x) => `<div class="base"><h3>${lines(x.title)}</h3><p>${esc(books[x.keys[0]].author)}</p></div>`;
+const toonPaper = (x) => `
+          <div class="head"><p class="band">${x.band}</p></div>
+          <div class="words">${paras(x.text)}</div>
+          ${base(x)}`;
+const newbiePaper = (x) => `
+          <div class="head"><p class="call"><span class="mark">“ ${esc(x.call[0])}</span> <span class="mark">${esc(x.call[1])}</span> <span class="mark">이 책을 추천합니다 ”</span></p></div>
+          <div class="words"><p class="from">신입사원 ${x.name} 님이 추천하는 책입니다.</p>${paras(x.text)}</div>
+          ${base(x)}`;
+const authorPaper = (x) => `
+          <div class="head"><p class="band">네이버 임직원이 쓴 책입니다.</p>
+          <ul class="by">${x.by.map(([name, team]) => `<li><b>${name}</b> <small>${esc(team)}</small></li>`).join('')}</ul></div>
+          <div class="words">${paras(x.text)}</div>
+          <p class="for">이런 분들에게 추천합니다.</p>
+          <p class="hash">${x.forWhom.map(esc).join('<br>')}</p>
+          <h3>${lines(x.title)}</h3>`;
+
+const bay = (x, paper) => {
+  const others = all.filter((y) => y !== x && y.who && y.keys.some((k) => x.keys.includes(k)))
+    .map((y) => `<a href="#${y.id}">${y.who}도 추천한 책</a>`).join('');
+  return `
+    <article class="bay" id="${x.id}">
+      <div class="niche">
+        ${stand(x.keys)}
+        <div class="plate"><div class="paper">${paper}
         </div></div>
       </div>
-      ${ledge(keys, others)}
+      ${ledge(x.keys, others)}
     </article>`;
 };
 
-const section = (p) => `
-  <section class="shelf" id="${p.name}" data-name="${p.name}">
+const toc = (label, bays, tag = 'ul') => `<${tag} class="toc" aria-label="${label}">${bays.map((x) => `<li><a href="#${x.id}">${esc(flat(x.title))}</a></li>`).join('')}</${tag}>`;
+const shelf = ({ id, name, kind, intro, toc, bays }) => `
+  <section class="shelf ${kind}" id="${id}" data-name="${name}">
     <header class="bay intro">
       <div class="niche">
-        <div class="plate wide"><div class="paper">
-          <p class="mark small">네이버인의 서재</p>
-          ${p.quote ? `<p class="mark small is">독서는</p><blockquote>${p.quote.map((q) => `<span class="mark">${sup(esc(q))}</span>`).join('<br>')}</blockquote>` : ''}
-          <div class="who"><h2>${p.name}</h2><p>${esc(p.role)}</p></div>
+        <div class="plate wide"><div class="paper">${intro}
         </div></div>
       </div>
-      <div class="ledge"><ol class="toc" aria-label="${p.name}님이 추천한 책">${p.picks.map((x, i) => `<li><a href="#${p.name}-${i + 1}">${esc(pickTitle(x))}</a></li>`).join('')}</ol></div>
-    </header>${p.picks.map((x, i) => bay(p, x, i)).join('')}${p.picks.length % 2 === 0 ? `
+      <div class="ledge">${toc}</div>
+    </header>${bays.join('')}${bays.length % 2 === 0 ? `
     <div class="bay filler" aria-hidden="true"><div class="niche"></div><div class="ledge"></div></div>` : ''}
   </section>`;
+// 코너 이름은 전시 패널처럼 세 줄로 어긋나게 적는다
+const sign = (words) => `
+          <h2 class="sign">${words.map((w) => `<span class="mark">${w}</span>`).join(' ')}</h2>`;
+
+const execShelf = (p) => shelf({ id: p.name, name: p.name, kind: 'exec', toc: toc(`${p.name}님이 추천한 책`, p.bays, 'ol'), bays: p.bays.map((x) => bay(x, execPaper(x, p.name))), intro: `
+          <p class="mark small">네이버인의 서재</p>
+          <p class="mark small is">독서는</p><blockquote>${p.quote.map((q) => `<span class="mark">${sup(esc(q))}</span>`).join('<br>')}</blockquote>
+          <div class="who"><h2>${p.name}</h2><p>${esc(p.role)}</p></div>` });
+const toonShelf = (a) => shelf({ id: a.name, name: a.name, kind: 'toon', toc: toc(`${a.name} 작가가 쓰거나 추천한 책`, a.bays), bays: a.bays.map((x) => bay(x, toonPaper(x))), intro: sign(['네이버', '웹툰작가', `${a.name}의 서재`]) });
+const newbieShelf = shelf({ id: '신입사원', name: '신입사원', kind: 'newbie', toc: toc('신입사원이 추천한 책', newbies), bays: newbies.map((x) => bay(x, newbiePaper(x))), intro: sign(['네이버', '신입사원', '추천 도서']) });
+const authorShelf = shelf({ id: '임직원', name: '임직원이 쓴 책', kind: 'written', toc: toc('네이버 임직원이 쓴 책', authors), bays: authors.map((x) => bay(x, authorPaper(x))), intro: sign(['네이버', '임직원이', '쓴 책']) });
 
 // 맨 위 책장: 추천한 사람별로 책을 묶고 선반 앞면에 이름표를 붙인다
 const spine = (key, id, eager) => `<a href="#${id}" data-title="${esc(flat(books[key].title))}">${cover(key, !eager)}</a>`;
-const group = (person, items, n) => `
+const group = (bays, href, name, role, eager) => `
     <li>
-      <div class="books">${items.map(([key, id]) => spine(key, id, n < 5)).join('')}</div>
-      <a class="owner" href="#${person.name}"><b>${person.name}</b> <span>${esc(person.role)}</span></a>
+      <div class="books">${bays.flatMap((x) => x.keys.map((k) => spine(k, x.id, eager))).join('')}</div>
+      <a class="owner" href="#${href}"><b>${name}</b> <span>${esc(role)}</span></a>
     </li>`;
-const bookcase = [
-  ...people.map((p, n) => group(p, picks.filter((x) => x.p === p).flatMap((x) => x.keys.map((k) => [k, x.id])), n)),
-  group(written, [[written.book, written.name]], people.length),
-].join('');
+const corner = (label, href, items, kind = '') => `
+  <h2 class="corner ${kind}"><a class="mark" href="#${href}">${label}</a></h2>
+  <ul class="case" aria-label="${label}">${items.join('')}
+  </ul>`;
+const byline = ({ by }) => (by.length > 2 ? `${by[0][0]} 외 ${by.length - 1}명` : by.map(([name]) => name).join(', '));
+const bookcase = `
+  <ul class="case" aria-label="추천한 사람별 책장">${execs.map((p, n) => group(p.bays, p.name, p.name, p.role, n < 5)).join('')}
+  </ul>`
+  + corner('네이버 웹툰작가의 서재', artists[0].name, toons.map((a) => group(a.bays, a.name, a.name, '웹툰작가')))
+  + corner('네이버 신입사원 추천 도서', '신입사원', newbies.map((x) => group([x], x.id, x.name, '신입사원')))
+  + corner('네이버 임직원이 쓴 책', '임직원', authors.map((x) => group([x], x.id, byline(x), x.by[0][1].split(',')[0])), 'blue');
 
 // 책 찾기 목록
 const found = (key, id, who) => {
@@ -102,11 +151,13 @@ const found = (key, id, who) => {
   return `
     <li data-find="${esc([flat(b.title), b.author, who].join('|'))}"><a href="#${id}">${cover(key)}<span class="what"><b>${esc(flat(b.title))}</b><span>${esc(b.author)}</span><span>${who}</span></span></a></li>`;
 };
-const finder = picks.flatMap((x) => x.keys.map((k) => found(k, x.id, `${x.p.name}님 추천`))).join('')
-  + found(written.book, written.name, `${written.name}님이 쓴 책`);
+const finder = all.flatMap((x) => x.keys.map((k) => found(k, x.id, x.find))).join('');
 
-const keysInOrder = [...new Set([...picks.flatMap((x) => x.keys), written.book])];
-const desc = `네이버 커넥트 라운지에 전시된 책 ${keysInOrder.length}종과 추천사를 옮겨 적었습니다.`;
+const total = new Set(all.flatMap((x) => x.keys)).size;
+const idle = Object.keys(books).filter((k) => !all.some((x) => x.keys.includes(k)));
+if (idle.length) throw new Error('쓰이지 않은 책: ' + idle);
+const nav = (label, list) => `<li class="cat" aria-hidden="true">${label}</li>${list.map(([href, name]) => `<li><a href="#${href}">${name}</a></li>`).join('')}`;
+const desc = `네이버 커넥트 라운지에 전시된 책 ${total}종과 추천사를 옮겨 적었습니다.`;
 
 writeFileSync(new URL('index.html', import.meta.url), `<!DOCTYPE html>
 <html lang="ko">
@@ -123,39 +174,20 @@ writeFileSync(new URL('index.html', import.meta.url), `<!DOCTYPE html>
 <body>
 <div class="bar">
   <a class="home" href="#top" aria-label="맨 위 책장으로"><span>네이버인의 </span>서재</a>
-  <nav class="names" aria-label="추천한 사람"><button class="now" type="button" aria-expanded="false" aria-controls="names" hidden><span class="sr">이름 목록, </span><span class="label">추천한 사람</span></button><ul id="names">${[...people, written].map((p) => `<li><a href="#${p.name}">${p.name}</a></li>`).join('')}</ul></nav>
+  <nav class="names" aria-label="추천한 사람"><button class="now" type="button" aria-expanded="false" aria-controls="names" hidden><span class="sr">이름 목록, </span><span class="label">추천한 사람</span></button><ul id="names">${nav('네이버인의 서재', people.map((p) => [p.name, p.name]))}${nav('웹툰작가의 서재', artists.map((a) => [a.name, a.name]))}${nav('함께 전시된 책', [['신입사원', '신입사원'], ['임직원', '임직원이 쓴 책']])}</ul></nav>
   <button class="find" type="button" aria-haspopup="dialog" aria-keyshortcuts="/" hidden>책 찾기</button>
 </div>
 <header class="hero" id="top">
   <div class="title">
     <h1><span class="mark">네이버인의 서재</span></h1>
-    <p>네이버 커넥트 라운지에 전시된 책과 추천사입니다.<br>네이버 사람들 ${people.length}명이 고른 책에 임직원이 쓴 책 한 권을 더해 모두 ${keysInOrder.length}종입니다.</p>
-  </div>
-  <ul class="case" aria-label="추천한 사람별 책장">${bookcase}
-  </ul>
+    <p>네이버 커넥트 라운지에 전시된 책과 추천사입니다.<br>네이버의 리더 ${people.length}명, 웹툰작가 ${artists.length}명, 신입사원 ${rookies.length}명이 고른 책에 작가와 임직원이 쓴 책을 더해 모두 ${total}종입니다.</p>
+  </div>${bookcase}
 </header>
-<main>${people.map(section).join('')}
-  <section class="shelf written" id="${written.name}" data-name="${written.name}">
-    <article class="bay">
-      <div class="niche">
-        ${stand([written.book])}
-        <div class="plate"><div class="paper">
-          <p class="band">네이버 임직원이 쓴 책입니다.</p>
-          <h2>${written.name} <small>${esc(written.role)}</small></h2>
-          <div class="words">${paras(written.text)}</div>
-          <p class="for">이런 분들에게 추천합니다.</p>
-          <p class="hash">${written.forWhom.map(esc).join('<br>')}</p>
-          <h3>${esc(books[written.book].title)}</h3>
-        </div></div>
-      </div>
-      ${ledge([written.book])}
-    </article>
-    <div class="bay filler" aria-hidden="true"><div class="niche"></div><div class="ledge"></div></div>
-  </section>
+<main>${execs.map(execShelf).join('')}${toons.map(toonShelf).join('')}${newbieShelf}${authorShelf}
 </main>
 <footer>
-  <p>2026년 12월 8일에 전시를 보고 찍은 사진에서 옮겨 적었습니다. 직함은 전시 패널의 표기를 따랐습니다.</p>
-  <p>표지 이미지는 교보문고에서 가져왔고, 품절과 절판 여부는 2026년 12월 17일 기준입니다. 네이버나 교보문고가 운영하는 페이지가 아닙니다.</p>
+  <p>2026년 12월 8일과 28일에 전시를 보고 찍은 사진에서 옮겨 적었습니다. 직함과 소속은 전시 패널의 표기를 따랐습니다.</p>
+  <p>표지 이미지는 교보문고에서 가져왔고, 품절과 절판 여부는 책을 옮겨 적은 2026년 12월 17일과 30일 기준입니다. 네이버나 교보문고가 운영하는 페이지가 아닙니다.</p>
 </footer>
 <dialog class="finder" aria-label="책 찾기">
   <div class="ask">
@@ -241,4 +273,4 @@ document.addEventListener('keydown', (e) => {
 </body>
 </html>
 `);
-console.log(`추천인 ${people.length}명, 추천 ${picks.length}건, 책 ${keysInOrder.length}종`);
+console.log(`자리 ${all.length}곳, 책 ${total}종`);
